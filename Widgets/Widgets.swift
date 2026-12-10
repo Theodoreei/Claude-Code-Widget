@@ -166,7 +166,7 @@ struct KeyValueList: View {
 
 struct StaleNote: View {
     var body: some View {
-        Label("Open Claude Widget to refresh", systemImage: "exclamationmark.arrow.circlepath")
+        Label("Open the app to refresh", systemImage: "exclamationmark.arrow.circlepath")
             .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
     }
 }
@@ -183,7 +183,7 @@ struct WeekChart: View {
         let top = max(peak?.totals.total ?? 0, 1)
         Chart(days) { d in
             BarMark(x: .value("Day", d.date, unit: .day), y: .value("Tokens", d.totals.total), width: .ratio(0.56))
-                .foregroundStyle(Calendar.current.isDate(d.date, inSameDayAs: today) ? Palette.clay : Palette.clay.opacity(0.4))
+                .foregroundStyle(Calendar.current.isDate(d.date, inSameDayAs: today) ? Palette.clay : Palette.clay.opacity(0.58))
                 .cornerRadius(3)
                 .annotation(position: .top, spacing: 3) {
                     if showPeak, d.id == peak?.id, d.totals.total > 0 {
@@ -216,7 +216,7 @@ struct HourChart: View {
         let current = Calendar.current.component(.hour, from: now)
         Chart(hours) { h in
             BarMark(x: .value("Hour", h.hour), y: .value("Tokens", h.tokens), width: .fixed(4))
-                .foregroundStyle(h.hour == current ? Palette.clay : Palette.clay.opacity(0.4))
+                .foregroundStyle(h.hour == current ? Palette.clay : Palette.clay.opacity(0.58))
                 .cornerRadius(1.5)
         }
         .chartXScale(domain: -0.5...23.5)
