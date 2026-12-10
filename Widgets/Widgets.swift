@@ -45,6 +45,9 @@ extension View {
     func card() -> some View { modifier(CardBackground()) }
     /// One equal-width, leading-aligned column in a stat row.
     func column() -> some View { frame(maxWidth: .infinity, alignment: .leading) }
+    /// The first column of a stat row: fixed width so the big total has room to breathe,
+    /// and identical in header and footer so the remaining columns still line up.
+    func leadColumn() -> some View { frame(width: 92, alignment: .leading) }
 }
 
 struct WidgetHeader: View {
@@ -224,7 +227,7 @@ struct WeekView: View {
                 Text("tokens · 7 days").font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
-            .column()
+            .frame(maxWidth: family == .systemSmall ? .infinity : 92, alignment: .leading)
             if family != .systemSmall {
                 Stat(label: "output", value: Fmt.tokens(s.week.output)).column()
                 Stat(label: "sessions", value: "\(s.week.sessions)").column()
@@ -269,7 +272,7 @@ struct WeekView: View {
             }
         }
         HStack(alignment: .lastTextBaseline, spacing: 0) {
-            Stat(label: "messages", value: "\(s.week.messages)").column()
+            Stat(label: "messages", value: "\(s.week.messages)").leadColumn()
             Stat(label: "tool calls", value: "\(s.week.toolCalls)").column()
             Stat(label: "cache read", value: Fmt.tokens(s.week.cacheRead)).column()
             Stat(label: "cache write", value: Fmt.tokens(s.week.cacheWrite)).column()
