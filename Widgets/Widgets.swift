@@ -164,6 +164,20 @@ struct KeyValueList: View {
     }
 }
 
+/// "≈ $56.17 API cost" in a soft capsule; sits on the hero number's baseline.
+struct CostPill: View {
+    var cost: Double?
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text("≈ " + Fmt.cost(cost ?? 0)).font(.system(size: 15, weight: .semibold, design: .rounded)).monospacedDigit()
+            Text("API cost").font(Typo.label).foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+        .padding(.horizontal, 9).padding(.vertical, 4)
+        .background(Capsule().fill(Tint.panel))
+    }
+}
+
 struct StaleNote: View {
     var body: some View {
         Label("Open the app to refresh", systemImage: "exclamationmark.arrow.circlepath")
@@ -292,7 +306,8 @@ struct WeekView: View {
     var small: some View {
         VStack(alignment: .leading, spacing: Space.section) {
             WidgetHeader(title: "This week", mood: mood)
-            Hero(value: Fmt.tokens(s.week.total), caption: "tokens · 7 days", size: 24)
+            Hero(value: Fmt.tokens(s.week.total),
+                 caption: s.costVisible ? "tokens · ≈ \(Fmt.cost(s.week.cost ?? 0)) API" : "tokens · 7 days", size: 24)
             WeekChart(days: s.days, today: entry.date, showPeak: false)
             if entry.isStale { StaleNote() }
         }
@@ -305,10 +320,14 @@ struct WeekView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Hero(value: Fmt.tokens(s.week.total), caption: "tokens · 7 days", size: 26)
                     Spacer(minLength: Space.section)
-                    KeyValueList(items: [
-                        .init(label: "output", value: Fmt.tokens(s.week.output)),
-                        .init(label: "sessions", value: "\(s.week.sessions)"),
-                        .init(label: "active", value: Fmt.minutes(s.week.activeMinutes)),
+                    KeyValueList(items: s.costVisible ? [
+                        StatItem(label: "output", value: Fmt.tokens(s.week.output)),
+                        StatItem(label: "active", value: Fmt.minutes(s.week.activeMinutes)),
+                        StatItem(label: "API cost", value: "≈ " + Fmt.cost(s.week.cost ?? 0)),
+                    ] : [
+                        StatItem(label: "output", value: Fmt.tokens(s.week.output)),
+                        StatItem(label: "sessions", value: "\(s.week.sessions)"),
+                        StatItem(label: "active", value: Fmt.minutes(s.week.activeMinutes)),
                     ])
                 }
                 .frame(width: 100)
@@ -321,12 +340,15 @@ struct WeekView: View {
     var large: some View {
         VStack(alignment: .leading, spacing: Space.section) {
             WidgetHeader(title: "This week", mood: mood, trailing: range)
-            Hero(value: Fmt.tokens(s.week.total), caption: "tokens · 7 days", size: 30, inline: true)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Hero(value: Fmt.tokens(s.week.total), caption: "tokens · 7 days", size: 30, inline: true)
+                if s.costVisible { CostPill(cost: s.week.cost) }
+            }
             StatPanel(items: [
-                .init(label: "output", value: Fmt.tokens(s.week.output)),
-                .init(label: "sessions", value: "\(s.week.sessions)"),
-                .init(label: "active", value: Fmt.minutes(s.week.activeMinutes)),
-                .init(label: "tool calls", value: "\(s.week.toolCalls)"),
+                StatItem(label: "output", value: Fmt.tokens(s.week.output)),
+                StatItem(label: "sessions", value: "\(s.week.sessions)"),
+                StatItem(label: "active", value: Fmt.minutes(s.week.activeMinutes)),
+                StatItem(label: "tool calls", value: "\(s.week.toolCalls)"),
             ])
             WeekChart(days: s.days, today: entry.date)
                 .padding(.top, 2)
@@ -372,8 +394,10 @@ struct TodayView: View {
                 StaleNote()
             } else {
                 StatPanel(items: [
-                    .init(label: "output", value: Fmt.tokens(t.output)),
-                    .init(label: "messages", value: "\(t.messages)"),
+                    StatItem(label: "output", value: Fmt.tokens(t.output)),
+                    entry.snapshot.costVisible
+                        ? StatItem(label: "API cost", value: Fmt.cost(t.cost ?? 0))
+                        : StatItem(label: "messages", value: "\(t.messages)"),
                 ])
             }
         }
@@ -386,10 +410,14 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Hero(value: Fmt.tokens(t.total), caption: "tokens today", size: 26)
                     Spacer(minLength: Space.section)
-                    KeyValueList(items: [
-                        .init(label: "output", value: Fmt.tokens(t.output)),
-                        .init(label: "sessions", value: "\(t.sessions)"),
-                        .init(label: "tool calls", value: "\(t.toolCalls)"),
+                    KeyValueList(items: entry.snapshot.costVisible ? [
+                        StatItem(label: "output", value: Fmt.tokens(t.output)),
+                        StatItem(label: "tool calls", value: "\(t.toolCalls)"),
+                        StatItem(label: "API cost", value: "≈ " + Fmt.cost(t.cost ?? 0)),
+                    ] : [
+                        StatItem(label: "output", value: Fmt.tokens(t.output)),
+                        StatItem(label: "sessions", value: "\(t.sessions)"),
+                        StatItem(label: "tool calls", value: "\(t.toolCalls)"),
                     ])
                 }
                 .frame(width: 100)

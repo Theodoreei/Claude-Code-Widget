@@ -8,6 +8,8 @@ final class UsageScanner {
         let input, output, cacheRead, cacheWrite: Int
         let session: String
         let project: String
+        /// USD at API list prices for this message's model; nil if the model isn't in the price table.
+        let cost: Double?
     }
 
     private enum LastKind {
@@ -123,9 +125,18 @@ final class UsageScanner {
             if let usage = msg["usage"] as? [String: Any], let msgId, !seenMessages.contains(msgId) {
                 seenMessages.insert(msgId)
                 func n(_ k: String) -> Int { (usage[k] as? NSNumber)?.intValue ?? 0 }
-                st.events.append(UsageEvent(date: ts, input: n("input_tokens"), output: n("output_tokens"),
-                                            cacheRead: n("cache_read_input_tokens"), cacheWrite: n("cache_creation_input_tokens"),
-                                            session: st.sessionId ?? "?", project: st.project ?? "Unknown"))
+                let input = n("input_tokens"), output = n("output_tokens")
+                let read = n("cache_read_input_tokens"), write = n("cache_creation_input_tokens")
+                // Cache writes are billed by TTL; use the 5m/1h split when the transcript has it.
+                let split = usage["cache_creation"] as? [String: Any]
+                let write1h = (split?["ephemeral_1h_input_tokens"] as? NSNumber)?.intValue ?? 0
+                let write5m = split == nil ? write : ((split?["ephemeral_5m_input_tokens"] as? NSNumber)?.intValue ?? 0)
+                let cost = (msg["model"] as? String).flatMap {
+                    Pricing.cost(model: $0, input: input, output: output, cacheRead: read, cacheWrite5m: write5m, cacheWrite1h: write1h)
+                }
+                st.events.append(UsageEvent(date: ts, input: input, output: output,
+                                            cacheRead: read, cacheWrite: write,
+                                            session: st.sessionId ?? "?", project: st.project ?? "Unknown", cost: cost))
             }
             let blocks = msg["content"] as? [[String: Any]] ?? []
             for b in blocks {
@@ -209,9 +220,12 @@ final class UsageScanner {
 
         func totals(_ evs: [UsageEvent], toolDates: [Date]) -> UsageTotals {
             var t = UsageTotals()
+            var cost = 0.0
             for e in evs {
                 t.input += e.input; t.output += e.output; t.cacheRead += e.cacheRead; t.cacheWrite += e.cacheWrite
+                cost += e.cost ?? 0
             }
+            t.cost = cost
             t.messages = evs.count
             t.toolCalls = toolDates.count
             t.sessions = Set(evs.map(\.session)).count
@@ -283,5 +297,62 @@ final class UsageScanner {
         }
         if a.isSubagent, a.state == .working { a.headline = "Subagent: " + a.headline }
         return a
+    }
+}
+
+// MARK: - API pricing
+
+/// Anthropic API list prices, USD per million tokens, from platform.claude.com/docs/en/about-claude/pricing
+/// (checked Dec 2026). Used only for the optional "API cost equivalent" estimate; it ignores fast-mode
+/// premiums, batch discounts and data-residency multipliers.
+enum Pricing {
+    struct Rates {
+        let input, write5m, write1h, read, output: Double
+        init(_ input: Double, _ write5m: Double, _ write1h: Double, _ read: Double, _ output: Double) {
+            self.input = input; self.write5m = write5m; self.write1h = write1h; self.read = read; self.output = output
+        }
+    }
+
+    static func cost(model: String, input: Int, output: Int, cacheRead: Int, cacheWrite5m: Int, cacheWrite1h: Int) -> Double? {
+        let prompt = input + cacheRead + cacheWrite5m + cacheWrite1h
+        guard let r = rates(model: model, promptTokens: prompt) else { return nil }
+        let micro = Double(input) * r.input + Double(output) * r.output + Double(cacheRead) * r.read
+            + Double(cacheWrite5m) * r.write5m + Double(cacheWrite1h) * r.write1h
+        return micro / 1_000_000
+    }
+
+    /// Maps a model ID such as "claude-opus-5-5", "claude-sonnet-4-5-20250929" or "claude-opus-4-20250514".
+    static func rates(model: String, promptTokens: Int) -> Rates? {
+        let id = model.lowercased()
+        guard id.hasPrefix("claude-") else { return nil }
+        let parts = id.dropFirst("claude-".count).split(separator: "-")
+        guard let family = parts.first else { return nil }
+        // Version numbers are the short numeric parts right after the family; a date suffix ends them.
+        let nums = parts.dropFirst().prefix { $0.count <= 2 && $0.allSatisfy(\.isNumber) }.compactMap { Int($0) }
+        let major = nums.first ?? 0, minor = nums.dropFirst().first ?? 0
+        let v = major * 10 + minor
+
+        switch family {
+        case "fable", "mythos":
+            if v >= 52 { return Rates(8, 10, 16, 0.20, 40) }
+            if v == 51 { return Rates(10, 12.5, 20, 0.25, 50) }
+            if v == 50 { return Rates(10, 12.5, 20, 1, 50) }
+        case "opus":
+            if v >= 55 { return Rates(4, 5, 8, 0.20, 20) }
+            if v >= 45 { return Rates(5, 6.25, 10, 0.50, 25) }        // Opus 4.5 – 5
+            if v >= 40 { return Rates(15, 18.75, 30, 1.50, 75) }      // Opus 4, 4.1
+        case "sonnet":
+            if v >= 55 { return Rates(2, 2.5, 4, 0.10, 10) }
+            if v == 50 { return Rates(2, 2.5, 4, 0.20, 10) }
+            if v >= 40 { return Rates(3, 3.75, 6, 0.30, 15) }         // Sonnet 4 – 4.6
+        case "haiku":
+            if v >= 55 {
+                return promptTokens > 100_000 ? Rates(0.50, 0.625, 1, 0.05, 2.50) : Rates(0.10, 0.125, 0.20, 0.01, 0.50)
+            }
+            if v == 45 { return Rates(1, 1.25, 2, 0.10, 5) }
+        default:
+            break
+        }
+        return nil
     }
 }
