@@ -323,7 +323,7 @@ struct WeekView: View {
                     KeyValueList(items: s.costVisible ? [
                         StatItem(label: "output", value: Fmt.tokens(s.week.output)),
                         StatItem(label: "active", value: Fmt.minutes(s.week.activeMinutes)),
-                        StatItem(label: "API cost", value: "≈ " + Fmt.cost(s.week.cost ?? 0)),
+                        StatItem(label: "API cost", value: Fmt.cost(s.week.cost ?? 0)),
                     ] : [
                         StatItem(label: "output", value: Fmt.tokens(s.week.output)),
                         StatItem(label: "sessions", value: "\(s.week.sessions)"),
@@ -413,7 +413,7 @@ struct TodayView: View {
                     KeyValueList(items: entry.snapshot.costVisible ? [
                         StatItem(label: "output", value: Fmt.tokens(t.output)),
                         StatItem(label: "tool calls", value: "\(t.toolCalls)"),
-                        StatItem(label: "API cost", value: "≈ " + Fmt.cost(t.cost ?? 0)),
+                        StatItem(label: "API cost", value: Fmt.cost(t.cost ?? 0)),
                     ] : [
                         StatItem(label: "output", value: Fmt.tokens(t.output)),
                         StatItem(label: "sessions", value: "\(t.sessions)"),
