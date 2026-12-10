@@ -68,7 +68,7 @@ git clone https://github.com/Theodoreei/Claude-Code-Widget.git
 cd Claude-Code-Widget
 ```
 
-**Set your own Apple Developer Team ID:** in `project.yml`, replace `W4MBZ59CH2` everywhere with your Team ID. That includes the app group name. Then regenerate the Xcode project:
+**Set your own Apple Developer Team ID:** change `DEVELOPMENT_TEAM` in `project.yml` (and in `ClaudeWidget.xcodeproj`, or regenerate it). The app group name is derived from the signing team automatically. To regenerate the Xcode project:
 
 ```bash
 xcodegen generate

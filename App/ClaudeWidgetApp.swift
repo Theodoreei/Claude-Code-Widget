@@ -102,7 +102,8 @@ struct Dashboard: View {
                 }
                 .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.abbreviated), centered: true) } }
                 .chartYAxis { AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { v in
-                    AxisGridLine(); AxisValueLabel { if let n = v.as(Int.self) { Text(Fmt.tokens(n)) } } } }
+                    AxisGridLine().foregroundStyle(.secondary.opacity(0.3))
+                    AxisValueLabel { if let n = v.as(Int.self), n > 0 { Text(Fmt.tokens(n)).font(.caption2) } } } }
                 .frame(height: 110)
             }
             if !s.topProjects.isEmpty {

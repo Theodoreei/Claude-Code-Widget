@@ -145,10 +145,14 @@ struct TodayView: View {
                         .foregroundStyle(h.hour == Calendar.current.component(.hour, from: entry.date) ? Palette.clay : Palette.clay.opacity(0.45))
                         .cornerRadius(1.5)
                 }
-                .chartXScale(domain: 0...23)
+                .chartXScale(domain: -0.5...23.5)
                 .chartXAxis {
                     AxisMarks(values: [0, 6, 12, 18]) { v in
-                        AxisValueLabel { if let h = v.as(Int.self) { Text(h == 0 ? "12a" : h == 12 ? "12p" : h < 12 ? "\(h)a" : "\(h - 12)p") } }
+                        AxisValueLabel(centered: false, anchor: .top) {
+                            if let h = v.as(Int.self) {
+                                Text(h == 0 ? "12a" : h == 12 ? "12p" : h < 12 ? "\(h)a" : "\(h - 12)p").font(.system(size: 9, weight: .medium))
+                            }
+                        }
                     }
                 }
                 .chartYAxis(.hidden)
@@ -170,6 +174,17 @@ struct TodayWidget: Widget {
 
 // MARK: - Week
 
+/// Trailing y-axis with small labels. The "0" label is dropped because it sat
+/// below the baseline and read as misplaced next to the bars.
+func tokenYAxis(fontSize: CGFloat = 8) -> some AxisContent {
+    AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { v in
+        AxisGridLine().foregroundStyle(.secondary.opacity(0.25))
+        AxisValueLabel {
+            if let n = v.as(Int.self), n > 0 { Text(Fmt.tokens(n)).font(.system(size: fontSize)) }
+        }
+    }
+}
+
 struct WeekView: View {
     @Environment(\.widgetFamily) var family
     let entry: UsageEntry
@@ -182,15 +197,38 @@ struct WeekView: View {
                 .cornerRadius(3)
         }
         .chartXAxis {
-            AxisMarks(values: .stride(by: .day)) { _ in
-                AxisValueLabel(format: .dateTime.weekday(.narrow), centered: true)
+            AxisMarks(values: .stride(by: .day)) { v in
+                AxisValueLabel(centered: true) {
+                    if let d = v.as(Date.self) {
+                        Text(d, format: .dateTime.weekday(.narrow)).font(.system(size: 9, weight: .medium))
+                    }
+                }
             }
         }
         .chartYAxis(family == .systemSmall ? .hidden : .automatic)
-        .chartYAxis {
-            AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { v in
-                AxisGridLine().foregroundStyle(.secondary.opacity(0.25))
-                AxisValueLabel { if let n = v.as(Int.self) { Text(Fmt.tokens(n)) } }
+        .chartYAxis { tokenYAxis() }
+    }
+
+    /// Big total with its caption underneath, and (medium/large) the stats on the right,
+    /// bottom-aligned on the caption baseline so nothing has to wrap.
+    var header: some View {
+        HStack(alignment: .lastTextBaseline, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(Fmt.tokens(s.week.total))
+                    .font(.system(size: family == .systemSmall ? 24 : 26, weight: .bold, design: .rounded)).monospacedDigit()
+                    .foregroundStyle(Palette.clay)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Text("tokens · 7 days").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+                    .lineLimit(1).fixedSize()
+            }
+            .layoutPriority(1)
+            Spacer(minLength: 10)
+            if family != .systemSmall {
+                HStack(alignment: .lastTextBaseline, spacing: 14) {
+                    Stat(label: "output", value: Fmt.tokens(s.week.output))
+                    Stat(label: "sessions", value: "\(s.week.sessions)")
+                    Stat(label: "active", value: Fmt.minutes(s.week.activeMinutes))
+                }
             }
         }
     }
@@ -198,18 +236,7 @@ struct WeekView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             WidgetHeader(title: "This week", mood: ClawdMood(s.activity.state))
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(Fmt.tokens(s.week.total))
-                    .font(.system(size: family == .systemSmall ? 22 : 26, weight: .bold, design: .rounded)).monospacedDigit()
-                    .foregroundStyle(Palette.clay)
-                Text("tokens · 7 days").font(.system(size: 10)).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                if family != .systemSmall {
-                    Stat(label: "output", value: Fmt.tokens(s.week.output))
-                    Stat(label: "sessions", value: "\(s.week.sessions)").padding(.leading, 8)
-                    Stat(label: "active", value: Fmt.minutes(s.week.activeMinutes)).padding(.leading, 8)
-                }
-            }
+            header
             chart
             if family == .systemLarge { large }
             if entry.isStale { StaleNote() }
@@ -219,28 +246,35 @@ struct WeekView: View {
 
     @ViewBuilder var large: some View {
         Divider().padding(.vertical, 2)
-        Text("TOP PROJECTS").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
-        let maxT = max(s.topProjects.first?.tokens ?? 1, 1)
-        ForEach(s.topProjects) { p in
-            HStack(spacing: 8) {
-                Text(p.name).font(.system(size: 11, weight: .medium)).lineLimit(1).frame(width: 110, alignment: .leading)
-                GeometryReader { g in
-                    Capsule().fill(Palette.clay.opacity(0.8))
-                        .frame(width: max(4, g.size.width * CGFloat(p.tokens) / CGFloat(maxT)))
+        Text("TOP PROJECTS").font(.system(size: 9, weight: .bold)).tracking(0.4).foregroundStyle(.secondary)
+        if s.topProjects.isEmpty {
+            Text("No sessions yet this week").font(.caption).foregroundStyle(.secondary)
+        } else {
+            let maxT = max(s.topProjects.first?.tokens ?? 1, 1)
+            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 5) {
+                ForEach(s.topProjects) { p in
+                    GridRow(alignment: .center) {
+                        Text(p.name).font(.system(size: 11, weight: .medium))
+                            .lineLimit(1).truncationMode(.middle)
+                            .frame(maxWidth: 140, alignment: .leading)
+                        GeometryReader { g in
+                            Capsule().fill(Palette.clay.opacity(0.8))
+                                .frame(width: max(4, g.size.width * CGFloat(p.tokens) / CGFloat(maxT)), height: 6)
+                                .frame(maxHeight: .infinity, alignment: .center)
+                        }
+                        .frame(height: 12)
+                        Text(Fmt.tokens(p.tokens)).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary)
+                            .gridColumnAlignment(.trailing)
+                    }
                 }
-                .frame(height: 6)
-                Text(Fmt.tokens(p.tokens)).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary)
-                    .frame(width: 40, alignment: .trailing)
             }
         }
-        if s.topProjects.isEmpty { Text("No sessions yet this week").font(.caption).foregroundStyle(.secondary) }
-        HStack {
+        HStack(alignment: .lastTextBaseline) {
             Stat(label: "messages", value: "\(s.week.messages)")
             Spacer(); Stat(label: "tool calls", value: "\(s.week.toolCalls)")
             Spacer(); Stat(label: "cache read", value: Fmt.tokens(s.week.cacheRead))
             Spacer(); Stat(label: "cache write", value: Fmt.tokens(s.week.cacheWrite))
         }
-        .padding(.top, 2)
     }
 }
 

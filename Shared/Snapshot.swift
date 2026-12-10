@@ -97,7 +97,9 @@ struct Snapshot: Codable, Hashable {
 }
 
 enum SnapshotStore {
-    static let appGroup = "W4MBZ59CH2.com.eisemon.ClaudeWidget"
+    /// "<TEAMID>.com.eisemon.ClaudeWidget", filled in at build time from the signing team.
+    static let appGroup = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String
+        ?? "W4MBZ59CH2.com.eisemon.ClaudeWidget"
 
     static var url: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
