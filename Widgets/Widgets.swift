@@ -43,6 +43,8 @@ struct CardBackground: ViewModifier {
 
 extension View {
     func card() -> some View { modifier(CardBackground()) }
+    /// One equal-width, leading-aligned column in a stat row.
+    func column() -> some View { frame(maxWidth: .infinity, alignment: .leading) }
 }
 
 struct WidgetHeader: View {
@@ -209,26 +211,24 @@ struct WeekView: View {
         .chartYAxis { tokenYAxis() }
     }
 
-    /// Big total with its caption underneath, and (medium/large) the stats on the right,
-    /// bottom-aligned on the caption baseline so nothing has to wrap.
+    /// Big total and (medium/large) three stats laid out as four equal columns, the same
+    /// columns the bottom stat row uses, so every value and label lines up vertically.
+    /// All small grey labels sit on one baseline.
     var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
+        HStack(alignment: .lastTextBaseline, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(Fmt.tokens(s.week.total))
                     .font(.system(size: family == .systemSmall ? 24 : 26, weight: .bold, design: .rounded)).monospacedDigit()
                     .foregroundStyle(Palette.clay)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                Text("tokens · 7 days").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
-                    .lineLimit(1).fixedSize()
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                Text("tokens · 7 days").font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
+                    .lineLimit(1).minimumScaleFactor(0.8)
             }
-            .layoutPriority(1)
-            Spacer(minLength: 10)
+            .column()
             if family != .systemSmall {
-                HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    Stat(label: "output", value: Fmt.tokens(s.week.output))
-                    Stat(label: "sessions", value: "\(s.week.sessions)")
-                    Stat(label: "active", value: Fmt.minutes(s.week.activeMinutes))
-                }
+                Stat(label: "output", value: Fmt.tokens(s.week.output)).column()
+                Stat(label: "sessions", value: "\(s.week.sessions)").column()
+                Stat(label: "active", value: Fmt.minutes(s.week.activeMinutes)).column()
             }
         }
     }
@@ -268,11 +268,11 @@ struct WeekView: View {
                 }
             }
         }
-        HStack(alignment: .lastTextBaseline) {
-            Stat(label: "messages", value: "\(s.week.messages)")
-            Spacer(); Stat(label: "tool calls", value: "\(s.week.toolCalls)")
-            Spacer(); Stat(label: "cache read", value: Fmt.tokens(s.week.cacheRead))
-            Spacer(); Stat(label: "cache write", value: Fmt.tokens(s.week.cacheWrite))
+        HStack(alignment: .lastTextBaseline, spacing: 0) {
+            Stat(label: "messages", value: "\(s.week.messages)").column()
+            Stat(label: "tool calls", value: "\(s.week.toolCalls)").column()
+            Stat(label: "cache read", value: Fmt.tokens(s.week.cacheRead)).column()
+            Stat(label: "cache write", value: Fmt.tokens(s.week.cacheWrite)).column()
         }
     }
 }
