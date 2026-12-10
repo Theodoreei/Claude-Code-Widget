@@ -6,7 +6,7 @@
 	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>W4MBZ59CH2.com.eisemon.ClaudeWidget</string>
+		<string>$(TeamIdentifierPrefix)com.eisemon.ClaudeWidget</string>
 	</array>
 </dict>
 </plist>

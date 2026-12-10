@@ -7,6 +7,7 @@ import Charts
 final class Monitor: ObservableObject {
     @Published var snapshot: Snapshot = SnapshotStore.load() ?? .empty
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @Published var showCost = UserDefaults.standard.bool(forKey: "showCost")
 
     private let scanner = UsageScanner()
     private let queue = DispatchQueue(label: "scanner", qos: .utility)
@@ -29,6 +30,8 @@ final class Monitor: ObservableObject {
     }
 
     private func publish(_ snap: Snapshot, force: Bool) {
+        var snap = snap
+        snap.showCost = showCost
         snapshot = snap
         var cmp = snap; cmp.generatedAt = .distantPast
         let changed = cmp != lastPushed
@@ -42,6 +45,12 @@ final class Monitor: ObservableObject {
             lastReload = Date()
             lastPushed = cmp
         }
+    }
+
+    func setShowCost(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: "showCost")
+        showCost = on
+        refresh(force: true)
     }
 
     func setLaunchAtLogin(_ on: Bool) {
@@ -90,8 +99,12 @@ struct Dashboard: View {
         VStack(alignment: .leading, spacing: 14) {
             nowCard
             HStack(spacing: 10) {
-                tile("Today", Fmt.tokens(s.today.total), "\(Fmt.tokens(s.today.output)) out · \(s.today.messages) msgs")
-                tile("This week", Fmt.tokens(s.week.total), "\(s.week.sessions) sessions · \(Fmt.minutes(s.week.activeMinutes))")
+                tile("Today", Fmt.tokens(s.today.total),
+                     s.costVisible ? "≈ \(Fmt.cost(s.today.cost ?? 0)) API · \(s.today.messages) msgs"
+                                   : "\(Fmt.tokens(s.today.output)) out · \(s.today.messages) msgs")
+                tile("This week", Fmt.tokens(s.week.total),
+                     s.costVisible ? "≈ \(Fmt.cost(s.week.cost ?? 0)) API · \(s.week.sessions) sessions"
+                                   : "\(s.week.sessions) sessions · \(Fmt.minutes(s.week.activeMinutes))")
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("Last 7 days").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -102,7 +115,8 @@ struct Dashboard: View {
                 }
                 .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.abbreviated), centered: true) } }
                 .chartYAxis { AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { v in
-                    AxisGridLine(); AxisValueLabel { if let n = v.as(Int.self) { Text(Fmt.tokens(n)) } } } }
+                    AxisGridLine().foregroundStyle(.secondary.opacity(0.3))
+                    AxisValueLabel { if let n = v.as(Int.self), n > 0 { Text(Fmt.tokens(n)).font(.caption2) } } } }
                 .frame(height: 110)
             }
             if !s.topProjects.isEmpty {
@@ -115,9 +129,13 @@ struct Dashboard: View {
                 }
             }
             Divider()
-            HStack {
-                Toggle("Launch at login", isOn: Binding(get: { monitor.launchAtLogin }, set: { monitor.setLaunchAtLogin($0) }))
-                    .toggleStyle(.checkbox).font(.callout)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle("Launch at login", isOn: Binding(get: { monitor.launchAtLogin }, set: { monitor.setLaunchAtLogin($0) }))
+                    Toggle("Show API cost equivalent", isOn: Binding(get: { monitor.showCost }, set: { monitor.setShowCost($0) }))
+                        .help("Estimate at Anthropic API list prices for each message's model. Subscriptions are billed differently.")
+                }
+                .toggleStyle(.checkbox).font(.callout)
                 Spacer()
                 Button { monitor.refresh(force: true) } label: { Image(systemName: "arrow.clockwise") }
                     .help("Refresh widgets now")

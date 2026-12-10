@@ -6,7 +6,7 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    DEVELOPMENT_TEAM: W4MBZ59CH2
+    DEVELOPMENT_TEAM: 2N8CC9ZTH9   # your Apple Developer Team ID
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "Apple Development"
     PROVISIONING_PROFILE_SPECIFIER: ""
@@ -23,13 +23,14 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Claude Widget
+        AppGroupIdentifier: $(TeamIdentifierPrefix)com.eisemon.ClaudeWidget
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.developer-tools
         NSHumanReadableCopyright: ""
     entitlements:
       path: App/ClaudeWidget.entitlements
       properties:
-        com.apple.security.application-groups: [W4MBZ59CH2.com.eisemon.ClaudeWidget]
+        com.apple.security.application-groups: ["$(TeamIdentifierPrefix)com.eisemon.ClaudeWidget"]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.eisemon.ClaudeWidget
@@ -45,13 +46,14 @@ targets:
       path: Widgets/Info.plist
       properties:
         CFBundleDisplayName: Claude Code
+        AppGroupIdentifier: $(TeamIdentifierPrefix)com.eisemon.ClaudeWidget
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:
       path: Widgets/ClaudeWidgetExtension.entitlements
       properties:
         com.apple.security.app-sandbox: true
-        com.apple.security.application-groups: [W4MBZ59CH2.com.eisemon.ClaudeWidget]
+        com.apple.security.application-groups: ["$(TeamIdentifierPrefix)com.eisemon.ClaudeWidget"]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.eisemon.ClaudeWidget.Widgets

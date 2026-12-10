@@ -10,6 +10,8 @@ struct UsageTotals: Codable, Hashable {
     var toolCalls = 0
     var sessions = 0
     var activeMinutes = 0
+    /// API list-price equivalent in USD (nil in snapshots written before this existed).
+    var cost: Double? = nil
 
     var total: Int { input + output + cacheRead + cacheWrite }
 }
@@ -60,6 +62,10 @@ struct Snapshot: Codable, Hashable {
     var days: [DayUsage]          // oldest → newest, last is today
     var topProjects: [ProjectUsage]
     var activity: Activity
+    /// User setting from the menu bar app: show the API cost equivalent in widgets.
+    var showCost: Bool? = nil
+
+    var costVisible: Bool { showCost == true }
 
     static var empty: Snapshot {
         let cal = Calendar.current
@@ -80,14 +86,14 @@ struct Snapshot: Codable, Hashable {
         var s = Snapshot.empty
         s.generatedAt = Date()
         s.today = UsageTotals(input: 4_200, output: 182_000, cacheRead: 9_400_000, cacheWrite: 610_000,
-                              messages: 412, toolCalls: 318, sessions: 4, activeMinutes: 147)
+                              messages: 412, toolCalls: 318, sessions: 4, activeMinutes: 147, cost: 8.5868)
         s.todayHourly = (0..<24).map { h in HourUsage(hour: h, tokens: (8...18).contains(h) ? (h * 37 % 11 + 2) * 120_000 : 0) }
         let w = [3.1, 5.4, 2.2, 7.9, 6.3, 4.4, 10.2]
         for i in 0..<7 {
             s.days[i].totals = UsageTotals(output: Int(w[i] * 18_000), cacheRead: Int(w[i] * 900_000), cacheWrite: Int(w[i] * 60_000), messages: Int(w[i] * 40))
         }
         s.week = UsageTotals(input: 21_000, output: 711_000, cacheRead: 35_500_000, cacheWrite: 2_370_000,
-                             messages: 1_580, toolCalls: 1_204, sessions: 19, activeMinutes: 612)
+                             messages: 1_580, toolCalls: 1_204, sessions: 19, activeMinutes: 612, cost: 33.254)
         s.topProjects = [.init(name: "my-app", tokens: 21_000_000), .init(name: "Claude-Code-Widget", tokens: 9_800_000), .init(name: "website", tokens: 7_100_000)]
         s.activity = Activity(state: .working, headline: "Editing Snapshot.swift", detail: "Shared/Snapshot.swift",
                               toolName: "Edit", project: "Claude_Widget", prompt: "create me a widget app that shows claude code's progress",
@@ -97,7 +103,9 @@ struct Snapshot: Codable, Hashable {
 }
 
 enum SnapshotStore {
-    static let appGroup = "W4MBZ59CH2.com.eisemon.ClaudeWidget"
+    /// "<TEAMID>.com.eisemon.ClaudeWidget", filled in at build time from the signing team.
+    static let appGroup = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String
+        ?? "W4MBZ59CH2.com.eisemon.ClaudeWidget"
 
     static var url: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
@@ -120,15 +128,46 @@ enum SnapshotStore {
 
 enum Fmt {
     static func tokens(_ n: Int) -> String {
+        // Pick the unit first, then show one decimal only below 10 of that unit
+        // (decided after rounding, so 9,976,000 reads "10M", not "10.0M").
         let d = Double(n)
-        switch n {
-        case 1_000_000_000...: return String(format: "%.1fB", d / 1e9)
-        case 10_000_000...:    return String(format: "%.0fM", d / 1e6)
-        case 1_000_000...:     return String(format: "%.1fM", d / 1e6)
-        case 10_000...:        return String(format: "%.0fK", d / 1e3)
-        case 1_000...:         return String(format: "%.1fK", d / 1e3)
-        default:               return "\(n)"
+        func fmt(_ v: Double, _ unit: String) -> String {
+            let oneDecimal = (v * 10).rounded() / 10
+            return oneDecimal < 10 ? String(format: "%.1f%@", oneDecimal, unit) : String(format: "%.0f%@", v.rounded(), unit)
         }
+        switch n {
+        case 999_500_000...: return fmt(d / 1e9, "B")
+        case 999_500...:     return fmt(d / 1e6, "M")
+        case 1_000...:       return fmt(d / 1e3, "K")
+        default:             return "\(n)"
+        }
+    }
+
+    /// "$0.42", "$56.17", "$1,240", "$12.4K"
+    static func cost(_ c: Double) -> String {
+        if c < 99.995 { return String(format: "$%.2f", c) }
+        if c < 9_999.5 {
+            let f = NumberFormatter(); f.numberStyle = .decimal; f.maximumFractionDigits = 0
+            return "$" + (f.string(from: NSNumber(value: c.rounded())) ?? String(format: "%.0f", c))
+        }
+        return String(format: "$%.1fK", c / 1000)
+    }
+
+    /// Caps long project names at 18 characters, keeping both ends ("Claude-C…-Widget").
+    static func shortName(_ s: String, max: Int = 18) -> String {
+        guard s.count > max else { return s }
+        let head = (max - 1) / 2, tail = max - 1 - head
+        return String(s.prefix(head)) + "…" + String(s.suffix(tail))
+    }
+
+    /// "Dec 3 – 9", or "Nov 28 – Dec 4" across a month boundary.
+    static func dayRange(_ a: Date, _ b: Date) -> String {
+        let f = DateFormatter(); f.setLocalizedDateFormatFromTemplate("MMM d")
+        let cal = Calendar.current
+        if cal.isDate(a, equalTo: b, toGranularity: .month) {
+            return "\(f.string(from: a)) – \(cal.component(.day, from: b))"
+        }
+        return "\(f.string(from: a)) – \(f.string(from: b))"
     }
 
     static func minutes(_ m: Int) -> String {
