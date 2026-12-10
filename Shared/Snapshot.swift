@@ -140,6 +140,16 @@ enum Fmt {
         return String(s.prefix(head)) + "…" + String(s.suffix(tail))
     }
 
+    /// "Dec 3 – 9", or "Nov 28 – Dec 4" across a month boundary.
+    static func dayRange(_ a: Date, _ b: Date) -> String {
+        let f = DateFormatter(); f.setLocalizedDateFormatFromTemplate("MMM d")
+        let cal = Calendar.current
+        if cal.isDate(a, equalTo: b, toGranularity: .month) {
+            return "\(f.string(from: a)) – \(cal.component(.day, from: b))"
+        }
+        return "\(f.string(from: a)) – \(f.string(from: b))"
+    }
+
     static func minutes(_ m: Int) -> String {
         m >= 60 ? "\(m / 60)h \(m % 60)m" : "\(m)m"
     }

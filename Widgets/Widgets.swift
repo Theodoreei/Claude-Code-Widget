@@ -32,7 +32,31 @@ struct UsageProvider: TimelineProvider {
     }
 }
 
-// MARK: - Shared bits
+// MARK: - Design system
+//
+// Every widget is built from the same few pieces so spacing and type stay consistent:
+//   WidgetHeader · Hero · StatPanel (equal columns) · KeyValueList · WeekChart / HourChart · ProjectList
+// Vertical rhythm: 10pt between sections, 6pt inside a section.
+
+enum Typo {
+    static func hero(_ size: CGFloat) -> Font { .system(size: size, weight: .bold, design: .rounded) }
+    static let value = Font.system(size: 14, weight: .semibold, design: .rounded)
+    static let smallValue = Font.system(size: 11, weight: .semibold, design: .rounded)
+    static let label = Font.system(size: 9, weight: .medium)
+    static let section = Font.system(size: 9, weight: .bold, design: .rounded)
+    static let axis = Font.system(size: 8.5, weight: .medium, design: .rounded)
+}
+
+enum Space {
+    static let section: CGFloat = 10
+    static let inner: CGFloat = 6
+}
+
+/// A hairline / panel tint that works on both the midnight and the cream background.
+enum Tint {
+    static let hairline = Color.primary.opacity(0.09)
+    static let panel = Color.primary.opacity(0.055)
+}
 
 struct CardBackground: ViewModifier {
     @Environment(\.colorScheme) var scheme
@@ -43,53 +67,99 @@ struct CardBackground: ViewModifier {
 
 extension View {
     func card() -> some View { modifier(CardBackground()) }
-    /// One equal-width, leading-aligned column in a stat row.
-    func column() -> some View { frame(maxWidth: .infinity, alignment: .leading) }
-    /// The first column of a stat row: fixed width so the big total has room to breathe,
-    /// and identical in header and footer so the remaining columns still line up.
-    func leadColumn() -> some View { frame(width: 92, alignment: .leading) }
-    /// An equal-width column whose content is centered (value centered over its label).
-    func centerColumn() -> some View { frame(maxWidth: .infinity, alignment: .center) }
 }
 
 struct WidgetHeader: View {
     var title: String
     var mood: ClawdMood = .happy
+    var trailing: String? = nil
+
     var body: some View {
         HStack(spacing: 6) {
-            ClawdView(mood: mood).frame(width: 22, height: 14)
+            ClawdView(mood: mood).frame(width: 19, height: 12)
             Text(title.uppercased())
-                .font(.system(size: 10, weight: .bold, design: .rounded))
-                .tracking(0.6)
+                .font(.system(size: 10, weight: .bold, design: .rounded)).tracking(0.8)
                 .foregroundStyle(.secondary)
-            Spacer(minLength: 0)
+            Spacer(minLength: 4)
+            if let trailing {
+                Text(trailing).font(Typo.label).foregroundStyle(.tertiary).lineLimit(1)
+            }
+        }
+        .frame(height: 14)
+    }
+}
+
+struct SectionLabel: View {
+    var text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text.uppercased()).font(Typo.section).tracking(0.6).foregroundStyle(.secondary)
+    }
+}
+
+/// The big number. Stacked: value over caption. Inline: caption sits on the value's baseline.
+struct Hero: View {
+    var value: String
+    var caption: String
+    var size: CGFloat = 28
+    var inline = false
+
+    private var number: some View {
+        Text(value).font(Typo.hero(size)).monospacedDigit()
+            .foregroundStyle(Palette.clay)
+            .lineLimit(1).minimumScaleFactor(0.6)
+    }
+    private var label: some View {
+        Text(caption).font(Typo.label).foregroundStyle(.secondary).lineLimit(1)
+    }
+
+    var body: some View {
+        if inline {
+            HStack(alignment: .firstTextBaseline, spacing: 6) { number; label; Spacer(minLength: 0) }
+        } else {
+            VStack(alignment: .leading, spacing: 0) { number; label }
         }
     }
 }
 
-struct StatValue: View {
-    var text: String
-    init(_ text: String) { self.text = text }
-    var body: some View {
-        Text(text).font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1)
-    }
-}
-
-struct StatLabel: View {
-    var text: String
-    init(_ text: String) { self.text = text }
-    var body: some View {
-        Text(text).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
-    }
-}
-
-struct Stat: View {
+struct StatItem {
     var label: String
     var value: String
+}
+
+/// A row of equal-width cells, each value centered over its label, separated by hairlines.
+struct StatPanel: View {
+    var items: [StatItem]
+
     var body: some View {
-        VStack(alignment: .center, spacing: 1) {
-            StatValue(value)
-            StatLabel(label)
+        HStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.offset) { i, item in
+                if i > 0 { Rectangle().fill(Tint.hairline).frame(width: 1, height: 20) }
+                VStack(spacing: 1) {
+                    Text(item.value).font(Typo.value).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                    Text(item.label).font(Typo.label).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Tint.panel))
+    }
+}
+
+/// "label ........ value" rows for narrow side columns.
+struct KeyValueList: View {
+    var items: [StatItem]
+
+    var body: some View {
+        VStack(spacing: 5) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(item.label).font(Typo.label).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(item.value).font(Typo.smallValue).monospacedDigit().lineLimit(1)
+                }
+            }
         }
     }
 }
@@ -101,254 +171,279 @@ struct StaleNote: View {
     }
 }
 
-// MARK: - Today
+// MARK: - Charts
 
-struct TodayView: View {
-    @Environment(\.widgetFamily) var family
-    let entry: UsageEntry
-    var t: UsageTotals { entry.snapshot.today }
+struct WeekChart: View {
+    var days: [DayUsage]
+    var today: Date
+    var showPeak = true
 
     var body: some View {
-        switch family {
-        case .systemSmall: small
-        default: medium
-        }
-    }
-
-    var headline: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(Fmt.tokens(t.total))
-                .font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit()
-                .foregroundStyle(Palette.clay)
-                .minimumScaleFactor(0.6)
-            Text("tokens today").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
-        }
-    }
-
-    var small: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            WidgetHeader(title: "Today", mood: ClawdMood(entry.snapshot.activity.state))
-            headline
-            Spacer(minLength: 0)
-            HStack {
-                Stat(label: "output", value: Fmt.tokens(t.output))
-                Spacer()
-                Stat(label: "messages", value: "\(t.messages)")
-            }
-            if entry.isStale { StaleNote() }
-        }
-        .card()
-    }
-
-    var medium: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 8) {
-                WidgetHeader(title: "Today", mood: ClawdMood(entry.snapshot.activity.state))
-                headline
-                Spacer(minLength: 0)
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
-                    GridRow {
-                        Stat(label: "output", value: Fmt.tokens(t.output))
-                        Stat(label: "cache read", value: Fmt.tokens(t.cacheRead))
+        let peak = days.max { $0.totals.total < $1.totals.total }
+        let top = max(peak?.totals.total ?? 0, 1)
+        Chart(days) { d in
+            BarMark(x: .value("Day", d.date, unit: .day), y: .value("Tokens", d.totals.total), width: .ratio(0.56))
+                .foregroundStyle(Calendar.current.isDate(d.date, inSameDayAs: today) ? Palette.clay : Palette.clay.opacity(0.4))
+                .cornerRadius(3)
+                .annotation(position: .top, spacing: 3) {
+                    if showPeak, d.id == peak?.id, d.totals.total > 0 {
+                        Text(Fmt.tokens(d.totals.total)).font(Typo.axis).foregroundStyle(.secondary)
                     }
-                    GridRow {
-                        Stat(label: "sessions", value: "\(t.sessions)")
-                        Stat(label: "tool calls", value: "\(t.toolCalls)")
+                }
+        }
+        .chartYScale(domain: 0...Int(Double(top) * (showPeak ? 1.2 : 1.05)))
+        .chartYAxis(.hidden)
+        .chartXAxis {
+            AxisMarks(values: .stride(by: .day)) { v in
+                AxisValueLabel(centered: true) {
+                    if let d = v.as(Date.self) {
+                        Text(d, format: .dateTime.weekday(.narrow)).font(Typo.axis)
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("By hour").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
-                    Spacer()
-                    Text("active \(Fmt.minutes(t.activeMinutes))").font(.system(size: 9)).foregroundStyle(.secondary)
-                }
-                Chart(entry.snapshot.todayHourly) { h in
-                    BarMark(x: .value("Hour", h.hour), y: .value("Tokens", h.tokens), width: .fixed(4.5))
-                        .foregroundStyle(h.hour == Calendar.current.component(.hour, from: entry.date) ? Palette.clay : Palette.clay.opacity(0.45))
-                        .cornerRadius(1.5)
-                }
-                .chartXScale(domain: -0.5...23.5)
-                .chartXAxis {
-                    AxisMarks(values: [0, 6, 12, 18]) { v in
-                        AxisValueLabel(centered: false, anchor: .top) {
-                            if let h = v.as(Int.self) {
-                                Text(h == 0 ? "12a" : h == 12 ? "12p" : h < 12 ? "\(h)a" : "\(h - 12)p").font(.system(size: 9, weight: .medium))
-                            }
-                        }
-                    }
-                }
-                .chartYAxis(.hidden)
-                if entry.isStale { StaleNote() }
-            }
         }
-        .card()
+        .chartPlotStyle { plot in
+            plot.overlay(alignment: .bottom) { Rectangle().fill(Tint.hairline).frame(height: 1) }
+        }
     }
 }
 
-struct TodayWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "TodayUsage", provider: UsageProvider()) { TodayView(entry: $0) }
-            .configurationDisplayName("Today's Usage")
-            .description("Claude Code tokens, messages and sessions so far today.")
-            .supportedFamilies([.systemSmall, .systemMedium])
+struct HourChart: View {
+    var hours: [HourUsage]
+    var now: Date
+
+    var body: some View {
+        let current = Calendar.current.component(.hour, from: now)
+        Chart(hours) { h in
+            BarMark(x: .value("Hour", h.hour), y: .value("Tokens", h.tokens), width: .fixed(4))
+                .foregroundStyle(h.hour == current ? Palette.clay : Palette.clay.opacity(0.4))
+                .cornerRadius(1.5)
+        }
+        .chartXScale(domain: -0.5...23.5)
+        .chartYAxis(.hidden)
+        .chartXAxis {
+            AxisMarks(values: [0, 6, 12, 18]) { v in
+                AxisValueLabel(centered: false, anchor: .top) {
+                    if let h = v.as(Int.self) {
+                        Text(h == 0 ? "12a" : h == 12 ? "12p" : h < 12 ? "\(h)a" : "\(h - 12)p").font(Typo.axis)
+                    }
+                }
+            }
+        }
+        .chartPlotStyle { plot in
+            plot.overlay(alignment: .bottom) { Rectangle().fill(Tint.hairline).frame(height: 1) }
+        }
+    }
+}
+
+struct ProjectList: View {
+    var projects: [ProjectUsage]
+    var limit = 4
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.inner) {
+            SectionLabel("Top projects")
+            if projects.isEmpty {
+                Text("No sessions yet this week").font(Typo.label).foregroundStyle(.secondary)
+            } else {
+                let shown = Array(projects.prefix(limit))
+                let top = max(shown.first?.tokens ?? 1, 1)
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+                    ForEach(shown) { p in
+                        GridRow(alignment: .center) {
+                            Text(Fmt.shortName(p.name)).font(.system(size: 11, weight: .medium))
+                                .lineLimit(1).fixedSize()
+                            Capsule().fill(Palette.clay.opacity(0.13))
+                                .overlay(alignment: .leading) {
+                                    GeometryReader { g in
+                                        Capsule().fill(Palette.clay.opacity(0.9))
+                                            .frame(width: max(5, g.size.width * CGFloat(p.tokens) / CGFloat(top)))
+                                    }
+                                }
+                                .frame(height: 5)
+                            Text(Fmt.tokens(p.tokens)).font(.system(size: 10, weight: .medium, design: .rounded))
+                                .monospacedDigit().foregroundStyle(.secondary)
+                                .gridColumnAlignment(.trailing)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 // MARK: - Week
 
-/// Trailing y-axis with small labels. The "0" label is dropped because it sat
-/// below the baseline and read as misplaced next to the bars.
-func tokenYAxis(fontSize: CGFloat = 8) -> some AxisContent {
-    AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { v in
-        AxisGridLine().foregroundStyle(.secondary.opacity(0.25))
-        AxisValueLabel {
-            if let n = v.as(Int.self), n > 0 { Text(Fmt.tokens(n)).font(.system(size: fontSize)) }
-        }
-    }
-}
-
 struct WeekView: View {
-    @Environment(\.widgetFamily) var family
     let entry: UsageEntry
+    let family: WidgetFamily
     var s: Snapshot { entry.snapshot }
-
-    var chart: some View {
-        Chart(s.days) { d in
-            BarMark(x: .value("Day", d.date, unit: .day), y: .value("Tokens", d.totals.total), width: .ratio(0.62))
-                .foregroundStyle(Calendar.current.isDate(d.date, inSameDayAs: entry.date) ? Palette.clay : Palette.clay.opacity(0.45))
-                .cornerRadius(3)
-        }
-        .chartXAxis {
-            AxisMarks(values: .stride(by: .day)) { v in
-                AxisValueLabel(centered: true) {
-                    if let d = v.as(Date.self) {
-                        Text(d, format: .dateTime.weekday(.narrow)).font(.system(size: 9, weight: .medium))
-                    }
-                }
-            }
-        }
-        .chartYAxis(family == .systemSmall ? .hidden : .automatic)
-        .chartYAxis { tokenYAxis() }
-    }
-
-    /// Two-row grid: values on the big total's baseline, grey labels on the caption's
-    /// baseline. The lead column is exactly 92pt, the same as the footer row's, so the
-    /// three stat columns line up with the footer's.
-    @ViewBuilder var header: some View {
-        let total = Text(Fmt.tokens(s.week.total))
-            .font(.system(size: family == .systemSmall ? 24 : 26, weight: .bold, design: .rounded)).monospacedDigit()
-            .foregroundStyle(Palette.clay)
-            .lineLimit(1).minimumScaleFactor(0.6)
-        let caption = Text("tokens · 7 days").font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
-            .lineLimit(1).minimumScaleFactor(0.8)
-        if family == .systemSmall {
-            VStack(alignment: .leading, spacing: 0) { total; caption }
-        } else {
-            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
-                GridRow(alignment: .lastTextBaseline) {
-                    total.leadColumn()
-                    StatValue(Fmt.tokens(s.week.output)).centerColumn()
-                    StatValue("\(s.week.sessions)").centerColumn()
-                    StatValue(Fmt.minutes(s.week.activeMinutes)).centerColumn()
-                }
-                GridRow(alignment: .firstTextBaseline) {
-                    caption.leadColumn()
-                    StatLabel("output").centerColumn()
-                    StatLabel("sessions").centerColumn()
-                    StatLabel("active").centerColumn()
-                }
-            }
-        }
-    }
+    var range: String? { s.days.first.flatMap { f in s.days.last.map { Fmt.dayRange(f.date, $0.date) } } }
+    var mood: ClawdMood { ClawdMood(s.activity.state) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            WidgetHeader(title: "This week", mood: ClawdMood(s.activity.state))
-            header
-            chart
-            if family == .systemLarge { large }
-            if entry.isStale { StaleNote() }
+        switch family {
+        case .systemSmall: small
+        case .systemLarge: large
+        default: medium
         }
-        .card()
     }
 
-    @ViewBuilder var large: some View {
-        Divider().padding(.vertical, 2)
-        Text("TOP PROJECTS").font(.system(size: 9, weight: .bold)).tracking(0.4).foregroundStyle(.secondary)
-        if s.topProjects.isEmpty {
-            Text("No sessions yet this week").font(.caption).foregroundStyle(.secondary)
-        } else {
-            let maxT = max(s.topProjects.first?.tokens ?? 1, 1)
-            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 5) {
-                ForEach(s.topProjects) { p in
-                    GridRow(alignment: .center) {
-                        Text(Fmt.shortName(p.name)).font(.system(size: 11, weight: .medium))
-                            .lineLimit(1).fixedSize()
-                        GeometryReader { g in
-                            Capsule().fill(Palette.clay.opacity(0.8))
-                                .frame(width: max(4, g.size.width * CGFloat(p.tokens) / CGFloat(maxT)), height: 6)
-                                .frame(maxHeight: .infinity, alignment: .center)
-                        }
-                        .frame(height: 12)
-                        Text(Fmt.tokens(p.tokens)).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary)
-                            .gridColumnAlignment(.trailing)
-                    }
-                }
-            }
+    var small: some View {
+        VStack(alignment: .leading, spacing: Space.section) {
+            WidgetHeader(title: "This week", mood: mood)
+            Hero(value: Fmt.tokens(s.week.total), caption: "tokens · 7 days", size: 24)
+            WeekChart(days: s.days, today: entry.date, showPeak: false)
+            if entry.isStale { StaleNote() }
         }
-        HStack(alignment: .lastTextBaseline, spacing: 0) {
-            Stat(label: "messages", value: "\(s.week.messages)").leadColumn()
-            Stat(label: "tool calls", value: "\(s.week.toolCalls)").centerColumn()
-            Stat(label: "cache read", value: Fmt.tokens(s.week.cacheRead)).centerColumn()
-            Stat(label: "cache write", value: Fmt.tokens(s.week.cacheWrite)).centerColumn()
+    }
+
+    var medium: some View {
+        VStack(alignment: .leading, spacing: Space.section) {
+            WidgetHeader(title: "This week", mood: mood, trailing: range)
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Hero(value: Fmt.tokens(s.week.total), caption: "tokens · 7 days", size: 26)
+                    Spacer(minLength: Space.section)
+                    KeyValueList(items: [
+                        .init(label: "output", value: Fmt.tokens(s.week.output)),
+                        .init(label: "sessions", value: "\(s.week.sessions)"),
+                        .init(label: "active", value: Fmt.minutes(s.week.activeMinutes)),
+                    ])
+                }
+                .frame(width: 100)
+                WeekChart(days: s.days, today: entry.date)
+            }
+            if entry.isStale { StaleNote() }
+        }
+    }
+
+    var large: some View {
+        VStack(alignment: .leading, spacing: Space.section) {
+            WidgetHeader(title: "This week", mood: mood, trailing: range)
+            Hero(value: Fmt.tokens(s.week.total), caption: "tokens · 7 days", size: 30, inline: true)
+            StatPanel(items: [
+                .init(label: "output", value: Fmt.tokens(s.week.output)),
+                .init(label: "sessions", value: "\(s.week.sessions)"),
+                .init(label: "active", value: Fmt.minutes(s.week.activeMinutes)),
+                .init(label: "tool calls", value: "\(s.week.toolCalls)"),
+            ])
+            WeekChart(days: s.days, today: entry.date)
+                .padding(.top, 2)
+            Rectangle().fill(Tint.hairline).frame(height: 1)
+            ProjectList(projects: s.topProjects)
+            if entry.isStale { StaleNote() }
         }
     }
 }
 
 struct WeekWidget: Widget {
+    struct Content: View {
+        @Environment(\.widgetFamily) var family
+        let entry: UsageEntry
+        var body: some View { WeekView(entry: entry, family: family).card() }
+    }
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "WeekUsage", provider: UsageProvider()) { WeekView(entry: $0) }
+        StaticConfiguration(kind: "WeekUsage", provider: UsageProvider()) { Content(entry: $0) }
             .configurationDisplayName("Weekly Usage")
             .description("Claude Code tokens per day over the last 7 days.")
             .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 
+// MARK: - Today
+
+struct TodayView: View {
+    let entry: UsageEntry
+    let family: WidgetFamily
+    var t: UsageTotals { entry.snapshot.today }
+    var mood: ClawdMood { ClawdMood(entry.snapshot.activity.state) }
+
+    var body: some View {
+        if family == .systemSmall { small } else { medium }
+    }
+
+    var small: some View {
+        VStack(alignment: .leading, spacing: Space.section) {
+            WidgetHeader(title: "Today", mood: mood)
+            Hero(value: Fmt.tokens(t.total), caption: "tokens today", size: 28)
+            Spacer(minLength: 0)
+            if entry.isStale {
+                StaleNote()
+            } else {
+                StatPanel(items: [
+                    .init(label: "output", value: Fmt.tokens(t.output)),
+                    .init(label: "messages", value: "\(t.messages)"),
+                ])
+            }
+        }
+    }
+
+    var medium: some View {
+        VStack(alignment: .leading, spacing: Space.section) {
+            WidgetHeader(title: "Today", mood: mood, trailing: "active \(Fmt.minutes(t.activeMinutes))")
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Hero(value: Fmt.tokens(t.total), caption: "tokens today", size: 26)
+                    Spacer(minLength: Space.section)
+                    KeyValueList(items: [
+                        .init(label: "output", value: Fmt.tokens(t.output)),
+                        .init(label: "sessions", value: "\(t.sessions)"),
+                        .init(label: "tool calls", value: "\(t.toolCalls)"),
+                    ])
+                }
+                .frame(width: 100)
+                HourChart(hours: entry.snapshot.todayHourly, now: entry.date)
+            }
+            if entry.isStale { StaleNote() }
+        }
+    }
+}
+
+struct TodayWidget: Widget {
+    struct Content: View {
+        @Environment(\.widgetFamily) var family
+        let entry: UsageEntry
+        var body: some View { TodayView(entry: entry, family: family).card() }
+    }
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "TodayUsage", provider: UsageProvider()) { Content(entry: $0) }
+            .configurationDisplayName("Today's Usage")
+            .description("Claude Code tokens, messages and sessions so far today.")
+            .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
 // MARK: - Right now
 
+struct StatusPill: View {
+    var state: ActivityState
+    var label: (String, Color) {
+        switch state {
+        case .working: return ("Working", .green)
+        case .waiting: return ("Your turn", .orange)
+        case .idle: return ("Idle", .gray)
+        }
+    }
+    var body: some View {
+        HStack(spacing: 4) {
+            Circle().fill(label.1).frame(width: 6, height: 6)
+            Text(label.0).font(.system(size: 10, weight: .semibold, design: .rounded))
+        }
+        .padding(.horizontal, 8).padding(.vertical, 3)
+        .background(Capsule().fill(Tint.panel))
+    }
+}
+
 struct NowView: View {
-    @Environment(\.widgetFamily) var family
     let entry: UsageEntry
+    let family: WidgetFamily
     var a: Activity { entry.snapshot.activity }
     var mood: ClawdMood { ClawdMood(a.state) }
 
-    var stateLabel: (String, Color) {
-        switch a.state {
-        case .working: return ("Working", .green)
-        case .waiting: return ("Your turn", .orange)
-        case .idle: return ("Idle", .secondary)
-        }
-    }
-
-    var statusPill: some View {
-        HStack(spacing: 4) {
-            Circle().fill(stateLabel.1).frame(width: 6, height: 6)
-            Text(stateLabel.0).font(.system(size: 10, weight: .semibold))
-        }
-        .padding(.horizontal, 7).padding(.vertical, 3)
-        .background(.quaternary, in: Capsule())
-    }
-
-    var updated: some View {
-        Group {
-            if let last = a.lastEvent {
-                Text(last, style: .relative) + Text(" ago")
-            } else {
-                Text("No activity yet")
-            }
-        }
-        .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
+    var updated: Text {
+        if let last = a.lastEvent { return Text(last, style: .relative) + Text(" ago") }
+        return Text("No activity yet")
     }
 
     var body: some View {
@@ -356,39 +451,43 @@ struct NowView: View {
     }
 
     var small: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack { statusPill; Spacer() }
-            ClawdBadge(mood: mood).frame(height: 34).frame(maxWidth: .infinity)
+        VStack(alignment: .leading, spacing: Space.inner) {
+            HStack { StatusPill(state: a.state); Spacer(minLength: 0) }
+            ClawdBadge(mood: mood).frame(height: 32).frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
             Spacer(minLength: 0)
             Text(a.headline).font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(2)
-            HStack(spacing: 4) {
-                if let p = a.project { Text(p).lineLimit(1) }
+            if let p = a.project {
+                Text(p).font(Typo.label).foregroundStyle(.secondary).lineLimit(1)
             }
-            .font(.system(size: 10)).foregroundStyle(.secondary)
             if entry.isStale { StaleNote() }
         }
-        .card()
     }
 
     var medium: some View {
-        HStack(alignment: .top, spacing: 14) {
-            VStack(spacing: 8) {
-                ClawdBadge(mood: mood).frame(width: 74, height: 46).padding(.top, 10)
-                statusPill
+        HStack(alignment: .top, spacing: 16) {
+            VStack(spacing: Space.section) {
+                ClawdBadge(mood: mood).frame(width: 70, height: 44).padding(.top, 8)
+                StatusPill(state: a.state)
                 Spacer(minLength: 0)
             }
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text("RIGHT NOW").font(.system(size: 10, weight: .bold, design: .rounded)).tracking(0.6).foregroundStyle(.secondary)
-                    Spacer()
-                    updated
+            .frame(width: 84)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline) {
+                    SectionLabel("Right now")
+                    Spacer(minLength: 4)
+                    updated.font(Typo.label).foregroundStyle(.tertiary).lineLimit(1)
                 }
-                Text(a.headline).font(.system(size: 16, weight: .bold, design: .rounded)).lineLimit(1)
+                .padding(.bottom, 2)
+                Text(a.headline).font(.system(size: 15, weight: .bold, design: .rounded)).lineLimit(1)
                 if let d = a.detail {
-                    Text(d).font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text(d).font(.system(size: 9.5, design: .monospaced)).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle)
                 }
                 if let p = a.prompt {
-                    Text("“\(p)”").font(.system(size: 11)).italic().lineLimit(2).foregroundStyle(.primary.opacity(0.85))
+                    Text("“\(p)”").font(.system(size: 11)).italic().lineLimit(2)
+                        .foregroundStyle(.primary.opacity(0.8))
+                        .padding(.top, 2)
                 }
                 Spacer(minLength: 0)
                 HStack(spacing: 10) {
@@ -396,17 +495,21 @@ struct NowView: View {
                     if let m = Fmt.model(a.model) { Label(m, systemImage: "cpu").lineLimit(1) }
                     if a.activeSessions > 1 { Label("\(a.activeSessions) sessions", systemImage: "square.stack") }
                 }
-                .font(.system(size: 9)).foregroundStyle(.secondary)
+                .font(Typo.label).foregroundStyle(.secondary)
                 if entry.isStale { StaleNote() }
             }
         }
-        .card()
     }
 }
 
 struct NowWidget: Widget {
+    struct Content: View {
+        @Environment(\.widgetFamily) var family
+        let entry: UsageEntry
+        var body: some View { NowView(entry: entry, family: family).card() }
+    }
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "RightNow", provider: UsageProvider()) { NowView(entry: $0) }
+        StaticConfiguration(kind: "RightNow", provider: UsageProvider()) { Content(entry: $0) }
             .configurationDisplayName("What Claude's Doing")
             .description("Live status of your most recent Claude Code session.")
             .supportedFamilies([.systemSmall, .systemMedium])
@@ -431,17 +534,17 @@ struct ClawdWidgetView: View {
     }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: Space.inner) {
             Text(line)
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(.background.opacity(0.7), in: RoundedRectangle(cornerRadius: 9))
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Tint.panel))
                 .overlay(alignment: .bottom) {
                     Image(systemName: "arrowtriangle.down.fill").font(.system(size: 7))
-                        .foregroundStyle(.background.opacity(0.7)).offset(y: 5)
+                        .foregroundStyle(Tint.panel).offset(y: 5)
                 }
             ClawdBadge(mood: ClawdMood(a.state))
-                .frame(maxWidth: .infinity).frame(height: 54)
+                .frame(maxWidth: .infinity).frame(height: 52)
                 .padding(.top, 4)
             Spacer(minLength: 0)
             HStack(spacing: 4) {
@@ -450,19 +553,19 @@ struct ClawdWidgetView: View {
             }
             .font(.system(size: 10, design: .rounded))
         }
-        .card()
     }
 }
 
 struct ClawdWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "Clawd", provider: UsageProvider()) { ClawdWidgetView(entry: $0) }
+        StaticConfiguration(kind: "Clawd", provider: UsageProvider()) { ClawdWidgetView(entry: $0).card() }
             .configurationDisplayName("Clawd")
             .description("The Claude Code mascot, reacting to what Claude is up to.")
             .supportedFamilies([.systemSmall])
     }
 }
 
+#if !RENDER_PREVIEWS
 @main
 struct ClaudeWidgets: WidgetBundle {
     var body: some Widget {
@@ -475,3 +578,4 @@ struct ClaudeWidgets: WidgetBundle {
 
 #Preview("Now", as: .systemMedium) { NowWidget() } timeline: { UsageEntry(date: .now, snapshot: .preview) }
 #Preview("Week", as: .systemLarge) { WeekWidget() } timeline: { UsageEntry(date: .now, snapshot: .preview) }
+#endif
