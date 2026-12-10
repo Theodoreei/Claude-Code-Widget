@@ -48,6 +48,8 @@ extension View {
     /// The first column of a stat row: fixed width so the big total has room to breathe,
     /// and identical in header and footer so the remaining columns still line up.
     func leadColumn() -> some View { frame(width: 92, alignment: .leading) }
+    /// An equal-width column whose content is centered (value centered over its label).
+    func centerColumn() -> some View { frame(maxWidth: .infinity, alignment: .center) }
 }
 
 struct WidgetHeader: View {
@@ -85,7 +87,7 @@ struct Stat: View {
     var label: String
     var value: String
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .center, spacing: 1) {
             StatValue(value)
             StatLabel(label)
         }
@@ -246,15 +248,15 @@ struct WeekView: View {
             Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
                 GridRow(alignment: .lastTextBaseline) {
                     total.leadColumn()
-                    StatValue(Fmt.tokens(s.week.output)).column()
-                    StatValue("\(s.week.sessions)").column()
-                    StatValue(Fmt.minutes(s.week.activeMinutes)).column()
+                    StatValue(Fmt.tokens(s.week.output)).centerColumn()
+                    StatValue("\(s.week.sessions)").centerColumn()
+                    StatValue(Fmt.minutes(s.week.activeMinutes)).centerColumn()
                 }
                 GridRow(alignment: .firstTextBaseline) {
                     caption.leadColumn()
-                    StatLabel("output").column()
-                    StatLabel("sessions").column()
-                    StatLabel("active").column()
+                    StatLabel("output").centerColumn()
+                    StatLabel("sessions").centerColumn()
+                    StatLabel("active").centerColumn()
                 }
             }
         }
@@ -297,9 +299,9 @@ struct WeekView: View {
         }
         HStack(alignment: .lastTextBaseline, spacing: 0) {
             Stat(label: "messages", value: "\(s.week.messages)").leadColumn()
-            Stat(label: "tool calls", value: "\(s.week.toolCalls)").column()
-            Stat(label: "cache read", value: Fmt.tokens(s.week.cacheRead)).column()
-            Stat(label: "cache write", value: Fmt.tokens(s.week.cacheWrite)).column()
+            Stat(label: "tool calls", value: "\(s.week.toolCalls)").centerColumn()
+            Stat(label: "cache read", value: Fmt.tokens(s.week.cacheRead)).centerColumn()
+            Stat(label: "cache write", value: Fmt.tokens(s.week.cacheWrite)).centerColumn()
         }
     }
 }
