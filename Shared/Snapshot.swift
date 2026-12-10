@@ -133,6 +133,13 @@ enum Fmt {
         }
     }
 
+    /// Caps long project names at 18 characters, keeping both ends ("Claude-C…-Widget").
+    static func shortName(_ s: String, max: Int = 18) -> String {
+        guard s.count > max else { return s }
+        let head = (max - 1) / 2, tail = max - 1 - head
+        return String(s.prefix(head)) + "…" + String(s.suffix(tail))
+    }
+
     static func minutes(_ m: Int) -> String {
         m >= 60 ? "\(m / 60)h \(m % 60)m" : "\(m)m"
     }

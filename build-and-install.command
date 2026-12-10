@@ -14,6 +14,11 @@ LOG="$PWD/build.log"; FULL="$PWD/build-full.log"
     rm -rf /Applications/ClaudeWidget.app
     ditto build/Build/Products/Release/ClaudeWidget.app /Applications/ClaudeWidget.app
     codesign -dv --entitlements - /Applications/ClaudeWidget.app 2>&1 | grep -E 'TeamIdentifier|Authority=Apple|ClaudeWidget</string>'
+    # Keep only the installed copy registered, then make macOS reload the widget extension.
+    LSR=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+    rm -rf build/Build/Products
+    "$LSR" -f -R -trusted /Applications/ClaudeWidget.app
+    killall chronod NotificationCenter 2>/dev/null
     open /Applications/ClaudeWidget.app
     echo "== DONE"
   else

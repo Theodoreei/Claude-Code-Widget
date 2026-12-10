@@ -212,7 +212,7 @@ struct WeekView: View {
     /// Big total with its caption underneath, and (medium/large) the stats on the right,
     /// bottom-aligned on the caption baseline so nothing has to wrap.
     var header: some View {
-        HStack(alignment: .lastTextBaseline, spacing: 0) {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(Fmt.tokens(s.week.total))
                     .font(.system(size: family == .systemSmall ? 24 : 26, weight: .bold, design: .rounded)).monospacedDigit()
@@ -224,7 +224,7 @@ struct WeekView: View {
             .layoutPriority(1)
             Spacer(minLength: 10)
             if family != .systemSmall {
-                HStack(alignment: .lastTextBaseline, spacing: 14) {
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
                     Stat(label: "output", value: Fmt.tokens(s.week.output))
                     Stat(label: "sessions", value: "\(s.week.sessions)")
                     Stat(label: "active", value: Fmt.minutes(s.week.activeMinutes))
@@ -254,9 +254,8 @@ struct WeekView: View {
             Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 5) {
                 ForEach(s.topProjects) { p in
                     GridRow(alignment: .center) {
-                        Text(p.name).font(.system(size: 11, weight: .medium))
-                            .lineLimit(1).truncationMode(.middle)
-                            .frame(maxWidth: 140, alignment: .leading)
+                        Text(Fmt.shortName(p.name)).font(.system(size: 11, weight: .medium))
+                            .lineLimit(1).fixedSize()
                         GeometryReader { g in
                             Capsule().fill(Palette.clay.opacity(0.8))
                                 .frame(width: max(4, g.size.width * CGFloat(p.tokens) / CGFloat(maxT)), height: 6)
