@@ -65,13 +65,29 @@ struct WidgetHeader: View {
     }
 }
 
+struct StatValue: View {
+    var text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1)
+    }
+}
+
+struct StatLabel: View {
+    var text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+    }
+}
+
 struct Stat: View {
     var label: String
     var value: String
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(value).font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit()
-            Text(label).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
+            StatValue(value)
+            StatLabel(label)
         }
     }
 }
@@ -214,24 +230,32 @@ struct WeekView: View {
         .chartYAxis { tokenYAxis() }
     }
 
-    /// Big total and (medium/large) three stats laid out as four equal columns, the same
-    /// columns the bottom stat row uses, so every value and label lines up vertically.
-    /// All small grey labels sit on one baseline.
-    var header: some View {
-        HStack(alignment: .lastTextBaseline, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(Fmt.tokens(s.week.total))
-                    .font(.system(size: family == .systemSmall ? 24 : 26, weight: .bold, design: .rounded)).monospacedDigit()
-                    .foregroundStyle(Palette.clay)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                Text("tokens · 7 days").font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: family == .systemSmall ? .infinity : 92, alignment: .leading)
-            if family != .systemSmall {
-                Stat(label: "output", value: Fmt.tokens(s.week.output)).column()
-                Stat(label: "sessions", value: "\(s.week.sessions)").column()
-                Stat(label: "active", value: Fmt.minutes(s.week.activeMinutes)).column()
+    /// Two-row grid: values on the big total's baseline, grey labels on the caption's
+    /// baseline. The lead column is exactly 92pt, the same as the footer row's, so the
+    /// three stat columns line up with the footer's.
+    @ViewBuilder var header: some View {
+        let total = Text(Fmt.tokens(s.week.total))
+            .font(.system(size: family == .systemSmall ? 24 : 26, weight: .bold, design: .rounded)).monospacedDigit()
+            .foregroundStyle(Palette.clay)
+            .lineLimit(1).minimumScaleFactor(0.6)
+        let caption = Text("tokens · 7 days").font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
+            .lineLimit(1).minimumScaleFactor(0.8)
+        if family == .systemSmall {
+            VStack(alignment: .leading, spacing: 0) { total; caption }
+        } else {
+            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+                GridRow(alignment: .lastTextBaseline) {
+                    total.leadColumn()
+                    StatValue(Fmt.tokens(s.week.output)).column()
+                    StatValue("\(s.week.sessions)").column()
+                    StatValue(Fmt.minutes(s.week.activeMinutes)).column()
+                }
+                GridRow(alignment: .firstTextBaseline) {
+                    caption.leadColumn()
+                    StatLabel("output").column()
+                    StatLabel("sessions").column()
+                    StatLabel("active").column()
+                }
             }
         }
     }

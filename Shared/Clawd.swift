@@ -7,10 +7,13 @@ enum Palette {
     static let ink = Color(red: 0.12, green: 0.11, blue: 0.10)
     static let cream = Color(red: 0.96, green: 0.95, blue: 0.92)
     static let night = Color(red: 0.13, green: 0.12, blue: 0.11)
+    /// Midnight black widget background (dark mode).
+    static let midnightTop = Color(red: 0.055, green: 0.06, blue: 0.08)
+    static let midnight = Color(red: 0.02, green: 0.02, blue: 0.03)
 
     static func background(_ scheme: ColorScheme) -> LinearGradient {
         scheme == .dark
-            ? LinearGradient(colors: [Color(red: 0.17, green: 0.15, blue: 0.14), night], startPoint: .top, endPoint: .bottom)
+            ? LinearGradient(colors: [midnightTop, midnight], startPoint: .top, endPoint: .bottom)
             : LinearGradient(colors: [cream, Color(red: 0.93, green: 0.90, blue: 0.85)], startPoint: .top, endPoint: .bottom)
     }
 }
