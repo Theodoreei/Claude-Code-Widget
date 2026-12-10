@@ -55,7 +55,7 @@ struct RenderPreviews {
             ("today_m", AnyView(TodayView(entry: p, family: .systemMedium)), medium),
             ("today_s", AnyView(TodayView(entry: p, family: .systemSmall)), small),
             ("week_m", AnyView(WeekView(entry: p, family: .systemMedium)), medium),
-            ("week_l", AnyView(WeekView(entry: p, family: .systemLarge)), large),
+            ("week_l", AnyView(WeekView(entry: UsageEntry(date: Date(), snapshot: previewCost), family: .systemLarge)), large),
             ("clawd", AnyView(ClawdWidgetView(entry: p)), small),
         ]
         for (name, view, size) in shots {
